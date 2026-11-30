@@ -54,3 +54,16 @@ The PR build workflow verifies Linux release compilation and `.deb` package gene
 
 The CI build and package installation check is not a substitute for a manual GUI launch
 test in a real desktop session.
+
+## Fork release policy
+
+The `linux-support` branch follows the latest upstream release tag without
+additional application features. Fork versions use `<upstream>-linux.N`.
+Only Linux amd64 `.deb` and `.tar.gz` assets are published, together with
+`SHA256SUMS.txt` and `latest.json`. After a successful public release, CI keeps
+the two most recently published Releases and deletes older Releases and their
+assets. Git tags and in-progress draft Releases are preserved.
+
+On CachyOS / Arch Linux, extract the `.tar.gz` into a versioned directory under
+`~/.local/opt/codex-plus-plus/` and point `~/.local/bin/codex-plus-plus` and the
+user desktop entry at that directory. No system package installation is needed.

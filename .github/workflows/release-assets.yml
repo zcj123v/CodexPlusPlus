@@ -297,3 +297,34 @@ jobs:
             echo "::notice::已有更新的 v$newest，$TAG 发布但不标 Latest"
           fi
           gh release edit "$TAG" --draft=false --latest="$latest" --verify-tag --repo "$REPO"
+
+  prune-releases:
+    name: Keep the two most recent Releases
+    needs: latest-json
+    runs-on: ubuntu-latest
+    # 不同 tag 的清理串行执行，防止两轮发版同时删除旧 Release。
+    concurrency:
+      group: release-retention
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Prune published Releases after successful publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 手动补跑若仍是草稿，不清理；只删 Release 及附件，保留 git tags。
+          draft=$(gh release view "$TAG" --repo "$REPO" --json isDraft -q .isDraft)
+          if [ "$draft" != false ]; then
+            echo "Release 仍是草稿，跳过清理"
+            exit 0
+          fi
+          gh api --paginate "repos/$REPO/releases?per_page=100" \
+            --jq '.[] | select(.draft == false) | [.id, .tag_name, .published_at] | @tsv' > releases.tsv
+          sort -t $'\t' -k3,3r releases.tsv | tail -n +3 > obsolete-releases.tsv
+          while IFS=$'\t' read -r id tag published_at; do
+            echo "删除旧 Release: $tag ($published_at)，保留 tag"
+            gh api --method DELETE "repos/$REPO/releases/$id"
+          done < obsolete-releases.tsv
